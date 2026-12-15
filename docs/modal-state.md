@@ -122,6 +122,7 @@ Order matters: data setting before coordinate selection; coordinate changes befo
 - **Feed**: normalize to mm/min internally; `G95` (units/rev) needs spindle rpm and is lathe-focused.
 - **Arcs**: require a plane, endpoint, and either `I/J/K` or `R`. Mixing `R` with `I/J/K` is a diagnostic. Full-circle arcs with only `R` are invalid.
 - **Canned cycles**: `G81`, `G83` (`Q`, `P`), `G73` (`Q`), `G77` (Brother tapping, `R`, `I`), `G84` (tapping; feeds to `Z` and reverses out to `R`, cycle-time feed distance doubled). In cycle mode, a block with only position words repeats the cycle. `G80` cancels.
+- **Lathe cycles**: `G70`–`G76` on lathe flavors. Cycle-defining blocks store parameters (`U/W/D/R/I/K/A/P/Q`, merged across blocks; Fanuc two-line and Haas one-line forms accepted) in `ModalState.latheCycle` and apply no axis motion — their `U/W` words are parameters, not axes. `P…Q` profile blocks then execute once as ordinary moves. `G74`/`G75`/`G76` endpoint blocks emit one `lathe-cycle` move to the programmed endpoint. Roughing/thread pass generation is deferred; on lathe flavors `G73` means pattern-repeating, not the mill peck cycle.
 - **Dwell**: `G4 P` or `G4 X` depending on flavor; store seconds.
 - **Tool change**: `T` is requested tool; `M6` commits it. `G43 H` / `G43 L H` selects length compensation.
 - **Custom M-codes**: looked up in the flavor registry. Known codes emit semantic events with descriptions; unknown codes emit `unknown-custom-mcode`.

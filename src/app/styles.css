@@ -659,6 +659,11 @@ button {
   stroke: var(--cycle);
 }
 
+.lathe-segment--lathe-cycle {
+  stroke: var(--cycle);
+  stroke-dasharray: 3 3;
+}
+
 .lathe-centerline {
   stroke: var(--muted);
   stroke-width: 1;

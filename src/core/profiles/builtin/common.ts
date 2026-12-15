@@ -64,6 +64,50 @@ export function millCodeGroups(): Record<string, ModalGroup> {
   };
 }
 
+/**
+ * Groups shared by the lathe dialects. Lathe canned cycles (G70–G76) are
+ * recognised; the modal engine stores their parameters and executes profile
+ * blocks once (pass generation is deferred).
+ */
+export function latheCodeGroups(): Record<string, ModalGroup> {
+  return {
+    G0: 'motion',
+    G1: 'motion',
+    G2: 'motion',
+    G3: 'motion',
+    G70: 'motion',
+    G71: 'motion',
+    G72: 'motion',
+    G73: 'motion',
+    G74: 'motion',
+    G75: 'motion',
+    G76: 'motion',
+    G80: 'motion',
+    G18: 'plane',
+    G90: 'distance',
+    G91: 'distance',
+    G94: 'feedMode',
+    G95: 'feedMode',
+    G20: 'units',
+    G21: 'units',
+    G40: 'cutterComp',
+    G41: 'cutterComp',
+    G42: 'cutterComp',
+    G54: 'workOffset',
+    G55: 'workOffset',
+    G56: 'workOffset',
+    G57: 'workOffset',
+    G58: 'workOffset',
+    G59: 'workOffset',
+    G96: 'spindleMode',
+    G97: 'spindleMode',
+    G4: 'none',
+    G28: 'none',
+    G30: 'none',
+    G50: 'none',
+  };
+}
+
 export function removeCodes(
   groups: Record<string, ModalGroup>,
   codes: string[],

@@ -32,6 +32,14 @@ export type FeedMode = 'G93' | 'G94' | 'G95';
 export type SpindleMode = 'rpm' | 'css';
 export type CoolantState = 'off' | 'mist' | 'flood';
 export type CycleCode = 'G73' | 'G77' | 'G81' | 'G83' | 'G84';
+export type LatheCycleCode =
+  | 'G70'
+  | 'G71'
+  | 'G72'
+  | 'G73'
+  | 'G74'
+  | 'G75'
+  | 'G76';
 
 export interface WorkOffset {
   code: string;
@@ -47,6 +55,26 @@ export interface CycleState {
   q?: number;
   p?: number;
   i?: number;
+}
+
+/**
+ * Lathe canned-cycle parameters merged across the cycle's blocks (Fanuc
+ * two-line and Haas one-line forms). Length-like words are stored in
+ * millimetres as programmed (diameters are not halved here); `a` is degrees
+ * and `p`/`q` keep their raw per-code values (sequence numbers for profile
+ * cycles, depths for G74–G76). Exact pass generation is deferred.
+ */
+export interface LatheCycleState {
+  code: LatheCycleCode;
+  u?: number;
+  w?: number;
+  d?: number;
+  r?: number;
+  i?: number;
+  k?: number;
+  a?: number;
+  p?: number;
+  q?: number;
 }
 
 export interface ModalState {
@@ -66,6 +94,7 @@ export interface ModalState {
   workOffsetCode: string;
   cycleReturn: 'initial' | 'r';
   cycle: CycleState | null;
+  latheCycle: LatheCycleState | null;
   rotation: {
     angleDeg: number;
     center: [number, number];
@@ -130,6 +159,15 @@ export type Move =
       q?: number;
       p?: number;
       i?: number;
+      feed: number | null;
+      feedMode?: FeedMode;
+      line: number;
+    }
+  | {
+      kind: 'lathe-cycle';
+      code: LatheCycleCode;
+      from: Pose;
+      at: Pose;
       feed: number | null;
       feedMode?: FeedMode;
       line: number;
@@ -198,6 +236,15 @@ const MOTION_CODES = new Set([
   'G84',
 ]);
 const CYCLE_CODES = new Set<CycleCode>(['G73', 'G77', 'G81', 'G83', 'G84']);
+const LATHE_CYCLE_CODES = new Set<LatheCycleCode>([
+  'G70',
+  'G71',
+  'G72',
+  'G73',
+  'G74',
+  'G75',
+  'G76',
+]);
 const STANDARD_M_CODES = new Set([
   'M0',
   'M1',
@@ -226,6 +273,7 @@ const cloneState = (state: MachineState): MachineState => ({
     cutterComp: { ...state.modal.cutterComp },
     toolLength: { ...state.modal.toolLength },
     cycle: state.modal.cycle ? { ...state.modal.cycle } : null,
+    latheCycle: state.modal.latheCycle ? { ...state.modal.latheCycle } : null,
     rotation: state.modal.rotation
       ? { ...state.modal.rotation, center: [...state.modal.rotation.center] }
       : null,
@@ -270,6 +318,7 @@ export function initialMachineState(
       workOffsetCode: 'G54',
       cycleReturn: 'initial',
       cycle: null,
+      latheCycle: null,
       rotation: null,
       scaling: null,
       spindleMode: 'rpm',
@@ -662,6 +711,34 @@ function cycleParams(
   };
 }
 
+function latheCycleParams(
+  block: ParsedBlock,
+  units: Units,
+): Omit<LatheCycleState, 'code'> {
+  const length = (letter: string): number | undefined => {
+    const word = getWord(block, letter);
+    return word?.value !== undefined ? toMm(word.value, units) : undefined;
+  };
+  const raw = (letter: string): number | undefined =>
+    getWord(block, letter)?.value;
+  const params = {
+    u: length('U'),
+    w: length('W'),
+    d: length('D'),
+    r: length('R'),
+    i: length('I'),
+    k: length('K'),
+    a: raw('A'),
+    p: raw('P'),
+    q: raw('Q'),
+  };
+  // Keep only words actually present so merging across a cycle's blocks
+  // (e.g. Fanuc's two-line G71) does not erase earlier parameters.
+  return Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined),
+  ) as Omit<LatheCycleState, 'code'>;
+}
+
 function validateCodeGroups(
   block: ParsedBlock,
   profile: ResolvedMachineProfile,
@@ -719,6 +796,16 @@ export function applyBlock(
   const codes = getCodes(block);
   const codeSet = new Set(codes);
   const isLathe = profile.flavor.machineType === 'lathe';
+  const latheCycleCode = (
+    isLathe
+      ? codes.find((code) => LATHE_CYCLE_CODES.has(code as LatheCycleCode))
+      : undefined
+  ) as LatheCycleCode | undefined;
+  const isLatheProfileCycle =
+    latheCycleCode === 'G70' ||
+    latheCycleCode === 'G71' ||
+    latheCycleCode === 'G72' ||
+    latheCycleCode === 'G73';
 
   validateCodeGroups(block, profile, diagnostics);
 
@@ -886,9 +973,17 @@ export function applyBlock(
 
   if (codeSet.has('G80')) {
     next.modal.cycle = null;
+    next.modal.latheCycle = null;
   }
 
-  if (motionCode) {
+  if (latheCycleCode) {
+    next.modal.latheCycle = {
+      ...(next.modal.latheCycle ?? { code: latheCycleCode }),
+      code: latheCycleCode,
+      ...latheCycleParams(block, units),
+    };
+    next.modal.motionInitialized = true;
+  } else if (motionCode) {
     next.modal.motion = motionCode;
     next.modal.motionInitialized = true;
     if (CYCLE_CODES.has(motionCode as CycleCode)) {
@@ -924,6 +1019,7 @@ export function applyBlock(
   }
 
   const isDataOnly =
+    isLatheProfileCycle ||
     codeSet.has('G4') ||
     codeSet.has('G10') ||
     codeSet.has('G28') ||
@@ -1023,7 +1119,24 @@ export function applyBlock(
       );
     }
 
-    if (hasAxisWord && (mode === 'G0' || mode === 'G1')) {
+    if (latheCycleCode && hasAxisWord) {
+      // G74/G75/G76 endpoint block: one lathe-cycle move to the programmed
+      // endpoint. Peck/thread pass generation is deferred (slice 3b).
+      events.push({
+        kind: 'move',
+        move: {
+          kind: 'lathe-cycle',
+          code: latheCycleCode,
+          from: clonePose(next.position),
+          at: clonePose(target),
+          feed: next.feed,
+          feedMode: next.modal.feedMode,
+          line: block.line,
+        },
+      });
+      next.position = target;
+      next.machinePosition = workToMachine(target, next);
+    } else if (hasAxisWord && (mode === 'G0' || mode === 'G1')) {
       const move: Move = {
         kind: mode === 'G0' ? 'rapid' : 'linear',
         from: clonePose(next.position),

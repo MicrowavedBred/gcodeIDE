@@ -23,7 +23,9 @@ export interface Toolpath {
 }
 
 function moveKind(move: Move): MoveKind {
-  return move.kind === 'canned-cycle' ? 'cycle' : move.kind;
+  return move.kind === 'canned-cycle' || move.kind === 'lathe-cycle'
+    ? 'cycle'
+    : move.kind;
 }
 
 export function emptyCounts(): MoveCounts {

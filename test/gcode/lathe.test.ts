@@ -6,11 +6,13 @@ import {
   type MachineState,
 } from '../../src/core/gcode/modal';
 import { parseLine, parseProgram } from '../../src/core/gcode/parser';
+import { buildToolpath } from '../../src/core/interpreter/toolpath';
 import {
   fanucLatheFlavor,
   fanucLatheProfile,
   fanucLatheUnspecifiedVariant,
   fanucProfile,
+  haasLatheProfile,
 } from '../../src/core/profiles/builtin';
 import { resolveProfile } from '../../src/core/profiles/types';
 import { runRules } from '../../src/core/rules/engine';
@@ -149,5 +151,146 @@ describe('lathe evaluation pipeline', () => {
     const last = evaluation.blockStates[evaluation.blockStates.length - 1];
     expect(last?.after.position.x).toBe(30);
     expect(last?.after.position.z).toBe(-20);
+  });
+});
+
+describe('lathe canned cycle recognition', () => {
+  const g71Program = [
+    'G21 G90 G18',
+    'G0 X100 Z5',
+    'G71 U2. R0.5',
+    'G71 P10 Q20 U0.4 W0.1 F0.2',
+    'N10 G0 X60 Z2',
+    'G1 X40 Z-10 F0.2',
+    'G1 X20 Z-20',
+    'N20 G1 Z-30',
+    'G70 P10 Q20',
+    'G0 X80',
+    'M30',
+  ].join('\n');
+
+  it('stores two-line G71 parameters without applying U/W as axes', () => {
+    const program = parseProgram(g71Program, 'lathe.nc');
+    const evaluation = evaluateProgram(program, latheProfile);
+    const diagnostics = runRules({
+      profile: latheProfile,
+      program,
+      evaluation,
+    });
+    expect(diagnostics).toEqual([]);
+
+    const cycleBlock = evaluation.blockStates.find(
+      (state) => state.block.line === 4,
+    );
+    expect(cycleBlock?.after.position).toEqual(cycleBlock?.before.position);
+    expect(cycleBlock?.after.position.x).toBe(50);
+    expect(cycleBlock?.after.position.z).toBe(5);
+    expect(cycleBlock?.after.modal.latheCycle).toMatchObject({
+      code: 'G71',
+      u: 0.4,
+      w: 0.1,
+      r: 0.5,
+      p: 10,
+      q: 20,
+    });
+  });
+
+  it('executes the G71/G70 profile blocks once as canonical moves', () => {
+    const evaluation = evaluateProgram(
+      parseProgram(g71Program, 'lathe.nc'),
+      latheProfile,
+    );
+    const toolpath = buildToolpath(evaluation);
+    expect(toolpath.counts).toEqual({
+      rapid: 3,
+      linear: 3,
+      arc: 0,
+      cycle: 0,
+    });
+    expect(evaluation.blockStates.at(-1)?.after.position.x).toBe(40);
+    expect(evaluation.blockStates.at(-1)?.after.position.z).toBe(-30);
+    const finish = evaluation.blockStates.find(
+      (state) => state.block.line === 9,
+    );
+    expect(finish?.after.modal.latheCycle?.code).toBe('G70');
+  });
+
+  it('emits one lathe-cycle move for a G76 threading endpoint', () => {
+    const text = [
+      'G21 G90',
+      'G0 X50 Z5',
+      'G76 P010060 Q500 R1.0',
+      'G76 X30. Z-20. R0.5 I0.1 K0.3 A60. F0.2',
+      'M30',
+    ].join('\n');
+    const program = parseProgram(text, 'lathe.nc');
+    const evaluation = evaluateProgram(program, latheProfile);
+    expect(
+      runRules({ profile: latheProfile, program, evaluation }),
+    ).toEqual([]);
+
+    const moves = evaluation.events.filter((event) => event.kind === 'move');
+    const thread = moves.find(
+      (event) => event.kind === 'move' && event.move.kind === 'lathe-cycle',
+    );
+    if (thread?.kind === 'move' && thread.move.kind === 'lathe-cycle') {
+      expect(thread.move.code).toBe('G76');
+      expect(thread.move.from.x).toBe(25);
+      expect(thread.move.at.x).toBe(15);
+      expect(thread.move.at.z).toBe(-20);
+    } else {
+      throw new Error('expected a lathe-cycle move');
+    }
+    expect(buildToolpath(evaluation).counts.cycle).toBe(1);
+    expect(evaluation.blockStates.at(-1)?.after.position.x).toBe(15);
+  });
+
+  it('emits lathe-cycle moves for G74/G75 endpoints', () => {
+    const positioned = apply('G21 G90 G0 X60 Z5');
+    for (const code of ['G74', 'G75'] as const) {
+      const result = apply(
+        `${code} X40. Z-10. R0.5 F0.1`,
+        latheProfile,
+        positioned.state,
+      );
+      expect(result.diagnostics).toEqual([]);
+      const move = result.events.find(
+        (event) => event.kind === 'move' && event.move.kind === 'lathe-cycle',
+      );
+      if (move?.kind === 'move' && move.move.kind === 'lathe-cycle') {
+        expect(move.move.code).toBe(code);
+        expect(move.move.at.x).toBe(20);
+        expect(move.move.at.z).toBe(-10);
+      } else {
+        throw new Error(`expected a lathe-cycle move for ${code}`);
+      }
+      expect(result.state.position.x).toBe(20);
+    }
+  });
+
+  it('accepts the Haas one-line G71 form and stores D', () => {
+    const profile = haasLatheProfile();
+    const result = apply(
+      'G20 G90 G0 X4. Z0.2',
+      profile,
+    );
+    const cycle = apply(
+      'G71 P10 Q20 D0.1 U0.02 W0.01 I0.05 K0.02 F0.01',
+      profile,
+      result.state,
+    );
+    expect(cycle.diagnostics).toEqual([]);
+    expect(cycle.state.modal.latheCycle?.code).toBe('G71');
+    expect(cycle.state.modal.latheCycle?.d).toBeCloseTo(2.54);
+    expect(cycle.state.position).toEqual(result.state.position);
+  });
+
+  it('resolves the Haas Lathe flavor as a lathe profile', () => {
+    const profile = haasLatheProfile();
+    expect(profile.flavor.id).toBe('haas-lathe');
+    expect(profile.flavor.machineType).toBe('lathe');
+    expect(profile.flavor.display.machineView).toBe('lathe2d');
+    expect(profile.orientation).toBe('horizontal');
+    expect(profile.flavor.capabilities.supportsCannedCycles).toBe(true);
   });
 });

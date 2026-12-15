@@ -50,6 +50,7 @@ describe('built-in flavor registry', () => {
       'linuxcnc-mill',
       'makino-mill',
       'fanuc-lathe',
+      'haas-lathe',
     ]);
     for (const flavor of builtinFlavors) {
       const defaultId = builtinUserPreferences.defaultVariantByFlavor[flavor.id];

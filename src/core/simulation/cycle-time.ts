@@ -78,9 +78,12 @@ export function estimateCycleTime(
   let approximateCycles = false;
 
   for (const move of moves) {
-    if (move.kind === 'canned-cycle') {
+    if (move.kind === 'canned-cycle' || move.kind === 'lathe-cycle') {
       approximateCycles = true;
-      const { rapidMm, feedMm } = cycleDistances(move);
+      const { rapidMm, feedMm } =
+        move.kind === 'lathe-cycle'
+          ? { rapidMm: 0, feedMm: polylineLength(pointsForMove(move)) }
+          : cycleDistances(move);
       if (rapidMm > 0 && rapidRate === null) {
         reasons.add('Rapid rate is not configured for this variant.');
       }

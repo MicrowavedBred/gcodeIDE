@@ -55,6 +55,26 @@ describe('latheSegments', () => {
     ]);
   });
 
+  it('passes lathe-cycle moves through as single segments', () => {
+    const thread: Move = {
+      kind: 'lathe-cycle',
+      code: 'G76',
+      from: { x: 25, y: 0, z: 5 },
+      at: { x: 15, y: 0, z: -20 },
+      feed: 0.2,
+      line: 4,
+    };
+    expect(latheSegments([thread])).toEqual([
+      {
+        kind: 'lathe-cycle',
+        points: [
+          { z: 5, radiusMm: 25 },
+          { z: -20, radiusMm: 15 },
+        ],
+      },
+    ]);
+  });
+
   it('samples canned cycles through their retract/depth points', () => {
     const [segment] = latheSegments([cycle]);
     expect(segment?.kind).toBe('canned-cycle');

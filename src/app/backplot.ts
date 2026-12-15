@@ -27,6 +27,7 @@ function colorForMove(move: Move): number {
     case 'arc':
       return colors.arc;
     case 'canned-cycle':
+    case 'lathe-cycle':
       return colors.cycle;
   }
 }

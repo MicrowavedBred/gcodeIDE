@@ -2,48 +2,10 @@ import {
   resolveProfile,
   type Flavor,
   type MachineVariant,
-  type ModalGroup,
   type ResolvedMachineProfile,
   type UserPreferences,
 } from '../types';
-import { PROFILE_METADATA as metadata } from './common';
-
-/**
- * Lathe code groups for this slice. Lathe canned cycles are deferred, so only
- * the motion, positioning and spindle-mode codes needed for X/Z diameter
- * programming and G96/G97 are recognised.
- */
-function latheCodeGroups(): Record<string, ModalGroup> {
-  return {
-    G0: 'motion',
-    G1: 'motion',
-    G2: 'motion',
-    G3: 'motion',
-    G80: 'motion',
-    G18: 'plane',
-    G90: 'distance',
-    G91: 'distance',
-    G94: 'feedMode',
-    G95: 'feedMode',
-    G20: 'units',
-    G21: 'units',
-    G40: 'cutterComp',
-    G41: 'cutterComp',
-    G42: 'cutterComp',
-    G54: 'workOffset',
-    G55: 'workOffset',
-    G56: 'workOffset',
-    G57: 'workOffset',
-    G58: 'workOffset',
-    G59: 'workOffset',
-    G96: 'spindleMode',
-    G97: 'spindleMode',
-    G4: 'none',
-    G28: 'none',
-    G30: 'none',
-    G50: 'none',
-  };
-}
+import { latheCodeGroups, PROFILE_METADATA as metadata } from './common';
 
 export const fanucLatheFlavor: Flavor = {
   id: 'fanuc-lathe',
@@ -68,7 +30,7 @@ export const fanucLatheFlavor: Flavor = {
     },
     arcCentering: 'IJ',
     planeSelect: false,
-    cannedCycles: [],
+    cannedCycles: ['G70', 'G71', 'G72', 'G73', 'G74', 'G75', 'G76'],
     subprograms: {
       enabled: true,
       call: 'M98',
@@ -92,7 +54,7 @@ export const fanucLatheFlavor: Flavor = {
   capabilities: {
     supportsCutterComp: true,
     supportsToolLengthComp: false,
-    supportsCannedCycles: false,
+    supportsCannedCycles: true,
     supportsSubprograms: true,
     supportsMacros: true,
     supportsRigidTapping: false,

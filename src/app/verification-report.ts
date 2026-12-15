@@ -18,7 +18,9 @@ export function formatDuration(seconds: number): string {
 }
 
 function endPose(move: Move) {
-  return move.kind === 'canned-cycle' ? move.at : move.to;
+  return move.kind === 'canned-cycle' || move.kind === 'lathe-cycle'
+    ? move.at
+    : move.to;
 }
 
 /** Builds a deterministic, plain-text verification report for copy or download. */

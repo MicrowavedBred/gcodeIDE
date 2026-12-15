@@ -4,6 +4,7 @@ import { brotherProfile, brotherSpeedioFlavor, defaultUserPreferences as brother
 import { fanucLatheFlavor, fanucLatheProfile } from './fanuc-lathe';
 import { fanucMillFlavor, fanucProfile } from './fanuc';
 import { grblFlavor, grblProfile } from './grbl';
+import { haasLatheFlavor, haasLatheProfile } from './haas-lathe';
 import { haasMillFlavor, haasProfile } from './haas';
 import { linuxcncMillFlavor, linuxcncProfile } from './linuxcnc';
 import { makinoMillFlavor, makinoProfile } from './makino';
@@ -13,6 +14,7 @@ export * from './fanuc';
 export * from './fanuc-lathe';
 export * from './grbl';
 export * from './haas';
+export * from './haas-lathe';
 export * from './linuxcnc';
 export * from './makino';
 
@@ -25,6 +27,7 @@ export const builtinFlavors: Flavor[] = [
   linuxcncMillFlavor,
   makinoMillFlavor,
   fanucLatheFlavor,
+  haasLatheFlavor,
 ];
 
 export const builtinFlavorsById = new Map(
@@ -63,6 +66,8 @@ export function builtinProfile(
       return fanucProfile(variantId, preferences);
     case fanucLatheFlavor.id:
       return fanucLatheProfile(variantId, preferences);
+    case haasLatheFlavor.id:
+      return haasLatheProfile(variantId, preferences);
     case grblFlavor.id:
       return grblProfile(variantId, preferences);
     case linuxcncMillFlavor.id:

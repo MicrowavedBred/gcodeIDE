@@ -79,6 +79,8 @@ export function pointsForMove(move: Move): Vec3[] {
       return [point(move.from), point(move.to)];
     case 'arc':
       return arcPoints(move);
+    case 'lathe-cycle':
+      return [point(move.from), point(move.at)];
     case 'canned-cycle':
       return cyclePoints(move);
   }
