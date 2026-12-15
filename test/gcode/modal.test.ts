@@ -15,6 +15,7 @@ import {
   brotherSpeedioFlavor,
 } from '../../src/core/profiles/builtin/brother';
 import { cloneFlavor } from '../../src/core/profiles/custom-flavors';
+import { grblProfile } from '../../src/core/profiles/builtin/grbl';
 import { resolveProfile } from '../../src/core/profiles/types';
 
 const profile = brotherProfile();
@@ -181,6 +182,97 @@ describe('macro control flow', () => {
     const result = evaluateProgram(program, profile);
     expect(result.blockStates.map((state) => state.block.line)).toEqual([1, 2, 4, 5]);
     expect(result.blockStates[2]?.after.position.x).toBe(2);
+  });
+
+  it('stores assignments and reads them back in IF conditions', () => {
+    const program = parseProgram(
+      [
+        '#100=5',
+        '#101=[#100*2+1]',
+        'IF[#101 EQ 11] GOTO 20',
+        'G0 X999',
+        'N20 G0 X2',
+        'M30',
+      ].join('\n'),
+      'macro.nc',
+    );
+    const result = evaluateProgram(program, profile);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.blockStates.map((state) => state.block.line)).toEqual([1, 2, 3, 5, 6]);
+    expect(result.blockStates.at(-1)?.after.position.x).toBe(2);
+  });
+
+  it('evaluates assignment arithmetic with precedence, grouping, and unary signs', () => {
+    const program = parseProgram(
+      [
+        '#100=[[2+3]*4-6/2]',
+        '#101=-#100+20',
+        'IF[#101 EQ 3] GOTO 20',
+        'G0 X999',
+        'N20 G0 X2',
+        'M30',
+      ].join('\n'),
+      'macro.nc',
+    );
+    const result = evaluateProgram(program, profile);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.blockStates.at(-1)?.after.position.x).toBe(2);
+  });
+
+  it('warns and stays approximate when an assignment reads an unknown variable', () => {
+    const program = parseProgram(
+      [
+        '#100=#520+3',
+        'IF[#100 EQ 3] GOTO 20',
+        'G0 X999',
+        'N20 G0 X2',
+        'M30',
+      ].join('\n'),
+      'macro.nc',
+    );
+    const result = evaluateProgram(program, profile);
+    expect(result.approximate).toBe(true);
+    expect(result.diagnostics.map((diagnostic) => diagnostic.ruleId)).toEqual([
+      'unknown-system-variable',
+      'unknown-system-variable',
+      'macro-condition-assumed',
+    ]);
+    // Nothing was stored for #100, so the IF is assumed true.
+    expect(result.blockStates.at(-1)?.after.position.x).toBe(2);
+  });
+
+  it('rejects malformed assignment expressions without storing', () => {
+    const program = parseProgram('#100=1+\n#101=1/0\nM30', 'macro.nc');
+    const result = evaluateProgram(program, profile);
+    expect(result.approximate).toBe(false);
+    expect(result.diagnostics.map((diagnostic) => diagnostic.ruleId)).toEqual([
+      'unsupported-macro',
+      'unsupported-macro',
+    ]);
+  });
+
+  it('keeps assignments unsupported on macros-disabled flavors', () => {
+    const program = parseProgram('#100=1\nM30', 'macro.nc');
+    const result = evaluateProgram(program, grblProfile());
+    expect(result.diagnostics.map((diagnostic) => diagnostic.ruleId)).toEqual([
+      'unsupported-macro',
+    ]);
+  });
+
+  it('seeds from flavor system variables without mutating the profile', () => {
+    const program = parseProgram(
+      [
+        '#3700=1',
+        'IF[#3700 EQ 1] GOTO 20',
+        'G0 X999',
+        'N20 G0 X2',
+        'M30',
+      ].join('\n'),
+      'macro.nc',
+    );
+    const result = evaluateProgram(program, profile);
+    expect(result.blockStates.at(-1)?.after.position.x).toBe(2);
+    expect(brotherSpeedioFlavor.systemVariables['#3700']?.value).toBe(28);
   });
 
   it('raises #3000 alarms', () => {

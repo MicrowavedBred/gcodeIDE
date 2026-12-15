@@ -128,6 +128,12 @@ export function lexLine(
       continue;
     }
 
+    if (c === '+' || c === '-' || c === '*' || c === '/') {
+      tokens.push({ type: 'operator', raw: c, span: span(i, 1) });
+      i += 1;
+      continue;
+    }
+
     if (c === '#') {
       const start = i;
       i += 1;

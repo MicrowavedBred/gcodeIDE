@@ -8,6 +8,7 @@ import type {
   ResolvedMachineProfile,
   Units,
 } from '../profiles/types';
+import type { Token } from './lexer';
 import type { ParsedBlock, ParsedProgram, Word } from './parser';
 
 export type MotionMode =
@@ -1281,30 +1282,142 @@ function compare(
   }
 }
 
-function macroValue(
-  token: { type: string; value?: number },
+function lookupMacroVariable(
+  number: number,
+  variables: Map<number, number>,
   profile: ResolvedMachineProfile,
   diagnostics: Diagnostic[],
   span: SourceSpan,
 ): number | null {
-  if (token.type === 'number') return token.value ?? null;
-  if (token.type === 'variable') {
-    const key = `#${token.value}`;
-    const variable = profile.flavor.systemVariables[key];
-    if (!variable || variable.value === undefined || variable.value === 'unknown') {
-      diagnostics.push(
-        diagnostic(
-          'unknown-system-variable',
-          'warning',
-          `System variable ${key} has no configured value.`,
-          span,
-        ),
-      );
+  const stored = variables.get(number);
+  if (stored !== undefined) return stored;
+  const key = `#${number}`;
+  const variable = profile.flavor.systemVariables[key];
+  if (variable && typeof variable.value === 'number') return variable.value;
+  diagnostics.push(
+    diagnostic(
+      'unknown-system-variable',
+      'warning',
+      `System variable ${key} has no configured value.`,
+      span,
+    ),
+  );
+  return null;
+}
+
+interface MacroExpressionResult {
+  value: number | null;
+  unknown: boolean;
+  malformed: boolean;
+}
+
+/**
+ * Evaluate a macro arithmetic expression (numbers, variables, `+ - * /`,
+ * unary signs, `[...]` grouping). Unknown variables warn and yield
+ * `unknown`; structural problems and division by zero yield `malformed`.
+ */
+function evaluateMacroExpression(
+  tokens: readonly Token[],
+  variables: Map<number, number>,
+  profile: ResolvedMachineProfile,
+  diagnostics: Diagnostic[],
+  span: SourceSpan,
+): MacroExpressionResult {
+  let pos = 0;
+  let unknown = false;
+  let malformed = false;
+
+  const peek = (): Token | undefined => tokens[pos];
+
+  function parseFactor(): number | null {
+    const token = peek();
+    if (!token) {
+      malformed = true;
       return null;
     }
-    return variable.value;
+    if (token.type === 'operator' && (token.raw === '-' || token.raw === '+')) {
+      pos += 1;
+      const value = parseFactor();
+      return value === null ? null : token.raw === '-' ? -value : value;
+    }
+    if (token.type === 'bracket-open') {
+      pos += 1;
+      const value = parseExpression();
+      if (peek()?.type === 'bracket-close') pos += 1;
+      else malformed = true;
+      return value;
+    }
+    if (token.type === 'number') {
+      pos += 1;
+      if (token.value === undefined) malformed = true;
+      return token.value ?? null;
+    }
+    if (token.type === 'variable' && token.value !== undefined) {
+      pos += 1;
+      const value = lookupMacroVariable(
+        token.value,
+        variables,
+        profile,
+        diagnostics,
+        span,
+      );
+      if (value === null) unknown = true;
+      return value;
+    }
+    malformed = true;
+    pos += 1;
+    return null;
   }
-  return null;
+
+  function parseTerm(): number | null {
+    let left = parseFactor();
+    while (
+      !malformed &&
+      peek()?.type === 'operator' &&
+      (peek()?.raw === '*' || peek()?.raw === '/')
+    ) {
+      const operator = peek()?.raw;
+      pos += 1;
+      const right = parseFactor();
+      if (left === null || right === null) {
+        left = null;
+      } else if (operator === '/') {
+        if (right === 0) {
+          malformed = true;
+          return null;
+        }
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  }
+
+  function parseExpression(): number | null {
+    let left = parseTerm();
+    while (
+      !malformed &&
+      peek()?.type === 'operator' &&
+      (peek()?.raw === '+' || peek()?.raw === '-')
+    ) {
+      const operator = peek()?.raw;
+      pos += 1;
+      const right = parseTerm();
+      if (left === null || right === null) {
+        left = null;
+      } else {
+        left = operator === '+' ? left + right : left - right;
+      }
+    }
+    return left;
+  }
+
+  if (tokens.length === 0) malformed = true;
+  const value = malformed ? null : parseExpression();
+  if (pos < tokens.length) malformed = true;
+  if (value !== null && !Number.isFinite(value)) malformed = true;
+  return { value: malformed ? null : value, unknown, malformed };
 }
 
 /**
@@ -1328,6 +1441,7 @@ function applyMacro(
   labels: Map<number, number[]>,
   pc: number,
   profile: ResolvedMachineProfile,
+  variables: Map<number, number>,
   diagnostics: Diagnostic[],
 ): MacroResult {
   const macro = block.macro;
@@ -1342,14 +1456,41 @@ function applyMacro(
   }
 
   if (macro.kind === 'assignment') {
-    diagnostics.push(
-      diagnostic(
-        'unsupported-macro',
-        'warning',
-        `Unsupported macro assignment for variable #${macro.variable}.`,
-        span,
-      ),
+    if (!profile.flavor.dialect.macros.enabled) {
+      diagnostics.push(
+        diagnostic(
+          'unsupported-macro',
+          'warning',
+          `Unsupported macro assignment for variable #${macro.variable}.`,
+          span,
+        ),
+      );
+      return {};
+    }
+    const equals = macro.tokens.findIndex(
+      (token) => token.type === 'operator' && token.raw === '=',
     );
+    const result = evaluateMacroExpression(
+      equals >= 0 ? macro.tokens.slice(equals + 1) : [],
+      variables,
+      profile,
+      diagnostics,
+      span,
+    );
+    if (result.value === null) {
+      if (result.malformed && !result.unknown) {
+        diagnostics.push(
+          diagnostic(
+            'unsupported-macro',
+            'warning',
+            `Unsupported macro assignment for variable #${macro.variable}.`,
+            span,
+          ),
+        );
+      }
+      return { approximate: result.unknown };
+    }
+    variables.set(macro.variable, result.value);
     return {};
   }
 
@@ -1384,7 +1525,16 @@ function applyMacro(
 
   if (macro.kind === 'if-goto') {
     const open = macro.tokens.findIndex((token) => token.type === 'bracket-open');
-    const close = macro.tokens.findIndex((token) => token.type === 'bracket-close');
+    let close = -1;
+    let bracketDepth = 0;
+    for (let index = open; index >= 0 && index < macro.tokens.length; index += 1) {
+      if (macro.tokens[index]?.type === 'bracket-open') bracketDepth += 1;
+      if (macro.tokens[index]?.type === 'bracket-close') bracketDepth -= 1;
+      if (bracketDepth === 0) {
+        close = index;
+        break;
+      }
+    }
     if (open < 0 || close < 0 || close <= open) {
       diagnostics.push(
         diagnostic(
@@ -1397,10 +1547,21 @@ function applyMacro(
       return {};
     }
     const conditionTokens = macro.tokens.slice(open + 1, close);
-    const operatorToken = conditionTokens.find(
-      (token) => token.type === 'identifier',
-    );
-    if (!operatorToken || conditionTokens.length < 3) {
+    let operatorIndex = -1;
+    let conditionDepth = 0;
+    for (let index = 0; index < conditionTokens.length; index += 1) {
+      const token = conditionTokens[index];
+      if (token?.type === 'bracket-open') conditionDepth += 1;
+      else if (token?.type === 'bracket-close') conditionDepth -= 1;
+      else if (conditionDepth === 0 && token?.type === 'identifier') {
+        operatorIndex = index;
+        break;
+      }
+    }
+    if (
+      operatorIndex <= 0 ||
+      operatorIndex >= conditionTokens.length - 1
+    ) {
       diagnostics.push(
         diagnostic(
           'invalid-macro-condition',
@@ -1411,13 +1572,37 @@ function applyMacro(
       );
       return {};
     }
-    const leftToken = conditionTokens[0];
-    const rightToken = conditionTokens[conditionTokens.length - 1];
-    const left = macroValue(leftToken, profile, diagnostics, span);
-    const right = macroValue(rightToken, profile, diagnostics, span);
-    const approximate = left === null || right === null;
-    const operator = operatorToken.raw.toUpperCase();
-    const result = approximate ? true : compare(left, operator, right);
+    const operator = conditionTokens[operatorIndex]?.raw.toUpperCase() ?? '';
+    const left = evaluateMacroExpression(
+      conditionTokens.slice(0, operatorIndex),
+      variables,
+      profile,
+      diagnostics,
+      span,
+    );
+    const right = evaluateMacroExpression(
+      conditionTokens.slice(operatorIndex + 1),
+      variables,
+      profile,
+      diagnostics,
+      span,
+    );
+    const approximate = left.value === null || right.value === null;
+    if (left.malformed || right.malformed) {
+      diagnostics.push(
+        diagnostic(
+          'invalid-macro-condition',
+          'error',
+          'IF condition expression is malformed.',
+          span,
+        ),
+      );
+      return {};
+    }
+    const result =
+      approximate || left.value === null || right.value === null
+        ? true
+        : compare(left.value, operator, right.value);
 
     if (result === undefined) {
       diagnostics.push(
@@ -1516,6 +1701,16 @@ export function evaluateProgram(
   );
 
   let state = initialMachineState(profile);
+  // Runtime macro variables, seeded from the flavor's configured numeric
+  // system variables. Assignments mutate this copy, never the profile.
+  const variables = new Map<number, number>();
+  for (const [key, variable] of Object.entries(
+    profile.flavor.systemVariables,
+  )) {
+    if (typeof variable.value === 'number') {
+      variables.set(Number(key.slice(1)), variable.value);
+    }
+  }
   const blockStates: BlockState[] = [];
   const events: SemanticEvent[] = [];
   const diagnostics: Diagnostic[] = programs.flatMap(
@@ -1557,7 +1752,14 @@ export function evaluateProgram(
     const labels = labelMaps.get(frame.program)!;
 
     if (block.macro) {
-      const result = applyMacro(block, labels, frame.pc, profile, diagnostics);
+      const result = applyMacro(
+        block,
+        labels,
+        frame.pc,
+        profile,
+        variables,
+        diagnostics,
+      );
       if (result.approximate) approximate = true;
       const macroEvents: SemanticEvent[] = [];
       if (block.macro.kind === 'alarm') {

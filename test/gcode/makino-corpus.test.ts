@@ -15,8 +15,9 @@ const file = 'NavistarJ07.nc';
 /**
  * Golden trace for the private Makino A40 corpus program. The remaining
  * diagnostics are deliberate: O1002 is not in the supplied file, the first
- * facemill runs before any G43, and `#520=#520+3` assignment expressions are
- * deferred macro work. Update only with a confirmed semantic change.
+ * facemill runs before any G43, and `#520`/`#522` start unknown, so their
+ * end-of-program increments warn `unknown-system-variable`. Update only
+ * with a confirmed semantic change.
  */
 describe('Makino A40 corpus evaluation', () => {
   it('evaluates NavistarJ07.nc to its golden trace', () => {
@@ -38,10 +39,11 @@ describe('Makino A40 corpus evaluation', () => {
         .map((event) => (event as { tool: number }).tool),
     ).toEqual([31, 32, 33, 34, 35, 6, 7, 30]);
 
+    expect(evaluation.approximate).toBe(true);
     expect(diagnostics.map((diagnostic) => diagnostic.ruleId)).toEqual([
       'missing-subprogram',
-      'unsupported-macro',
-      'unsupported-macro',
+      'unknown-system-variable',
+      'unknown-system-variable',
       'missing-tool-length-comp',
       'missing-tool-length-comp',
     ]);

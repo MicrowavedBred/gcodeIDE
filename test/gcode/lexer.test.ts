@@ -69,6 +69,35 @@ describe('lexLine', () => {
     expect(alarmLine.tokens[3].raw).toBe('(SET TOOL 28)');
   });
 
+  it('tokenises arithmetic operators in macro assignments', () => {
+    const line = lexLine('#520=#520+3*[#100-1]/2', 'test.nc', 1);
+    expect(line.diagnostics).toEqual([]);
+    expect(line.tokens.map((token) => token.type)).toEqual([
+      'variable',
+      'operator',
+      'variable',
+      'operator',
+      'number',
+      'operator',
+      'bracket-open',
+      'variable',
+      'operator',
+      'number',
+      'bracket-close',
+      'operator',
+      'number',
+    ]);
+    expect(
+      line.tokens
+        .filter((token) => token.type === 'operator')
+        .map((token) => token.raw),
+    ).toEqual(['=', '+', '*', '-', '/']);
+  });
+
+  it('keeps signs inside word values', () => {
+    expect(words('G1 X-10 Y20')).toEqual(['G1', 'X-10', 'Y20']);
+  });
+
   it('tokenises percent markers', () => {
     expect(lexLine('%', 'test.nc', 1).tokens[0].type).toBe('percent');
   });
