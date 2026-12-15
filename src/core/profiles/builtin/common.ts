@@ -21,6 +21,7 @@ export function millCodeGroups(): Record<string, ModalGroup> {
     G80: 'motion',
     G81: 'motion',
     G83: 'motion',
+    G84: 'motion',
     G17: 'plane',
     G18: 'plane',
     G19: 'plane',

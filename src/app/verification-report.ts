@@ -71,8 +71,12 @@ export function buildVerificationReport({
   if (analysis.evaluation.approximate) {
     notes.push('Macro evaluation was approximate.');
   }
-  if (analysis.toolpath.moves.some((move) => (endPose(move).a ?? 0) !== 0)) {
-    notes.push('A-axis positions are shown but rotary material removal is not modelled.');
+  if (
+    analysis.toolpath.moves.some(
+      (move) => (endPose(move).a ?? 0) !== 0 || (endPose(move).b ?? 0) !== 0,
+    )
+  ) {
+    notes.push('Rotary-axis positions are shown but rotary material removal is not modelled.');
   }
   notes.push('Verification output is advisory, not machine authorization.');
 

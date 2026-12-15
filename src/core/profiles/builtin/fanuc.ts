@@ -30,7 +30,7 @@ export const fanucMillFlavor: Flavor = {
     },
     arcCentering: 'IJ',
     planeSelect: true,
-    cannedCycles: ['G73', 'G81', 'G83'],
+    cannedCycles: ['G73', 'G81', 'G83', 'G84'],
     subprograms: {
       enabled: true,
       call: 'M98',
@@ -57,7 +57,7 @@ export const fanucMillFlavor: Flavor = {
     supportsCannedCycles: true,
     supportsSubprograms: true,
     supportsMacros: true,
-    supportsRigidTapping: false,
+    supportsRigidTapping: true,
     maxAxes: 3,
   },
   rules: {},

@@ -23,19 +23,21 @@ export type MotionMode =
   | 'G77'
   | 'G80'
   | 'G81'
-  | 'G83';
+  | 'G83'
+  | 'G84';
 
 export type Plane = 'XY' | 'ZX' | 'YZ';
 export type DistanceMode = 'absolute' | 'incremental';
 export type FeedMode = 'G93' | 'G94' | 'G95';
 export type SpindleMode = 'rpm' | 'css';
 export type CoolantState = 'off' | 'mist' | 'flood';
-export type CycleCode = 'G73' | 'G77' | 'G81' | 'G83';
+export type CycleCode = 'G73' | 'G77' | 'G81' | 'G83' | 'G84';
 
 export interface WorkOffset {
   code: string;
   translation: Vec3;
   a?: number;
+  b?: number;
 }
 
 export interface CycleState {
@@ -148,6 +150,7 @@ export type SemanticEvent =
       code: string;
       translation: Vec3;
       a?: number;
+      b?: number;
       line: number;
     }
   | { kind: 'custom-mcode'; code: string; description: string; line: number }
@@ -192,8 +195,9 @@ const MOTION_CODES = new Set([
   'G80',
   'G81',
   'G83',
+  'G84',
 ]);
-const CYCLE_CODES = new Set<CycleCode>(['G73', 'G77', 'G81', 'G83']);
+const CYCLE_CODES = new Set<CycleCode>(['G73', 'G77', 'G81', 'G83', 'G84']);
 const STANDARD_M_CODES = new Set([
   'M0',
   'M1',
@@ -205,6 +209,7 @@ const STANDARD_M_CODES = new Set([
   'M7',
   'M8',
   'M9',
+  'M19',
   'M30',
   'M98',
   'M99',
@@ -368,11 +373,17 @@ function workToMachine(point: Pose, state: MachineState): Pose {
   const offset =
     state.offsets[state.modal.workOffsetCode]?.translation ??
     ({ x: 0, y: 0, z: 0 } as Vec3);
+  const offsetB = state.offsets[state.modal.workOffsetCode]?.b;
   return {
     x: rotated.x + offset.x,
     y: rotated.y + offset.y,
     z: rotated.z + offset.z,
     a: (point.a ?? 0) + (state.offsets[state.modal.workOffsetCode]?.a ?? 0),
+    // Keep `b` absent until a B word or B offset participates, so B-free
+    // programs keep their existing pose shape.
+    ...(point.b !== undefined || offsetB !== undefined
+      ? { b: (point.b ?? 0) + (offsetB ?? 0) }
+      : {}),
   };
 }
 
@@ -388,6 +399,7 @@ function machineToWork(point: Pose, state: MachineState): Pose {
   const unrotated = state.modal.rotation
     ? unrotate(local, state.modal.rotation)
     : local;
+  const offsetB = state.offsets[state.modal.workOffsetCode]?.b;
   return {
     x: unrotated.x - state.localOffset.x,
     y: unrotated.y - state.localOffset.y,
@@ -395,6 +407,9 @@ function machineToWork(point: Pose, state: MachineState): Pose {
     a:
       (point.a ?? 0) -
       (state.offsets[state.modal.workOffsetCode]?.a ?? 0),
+    ...(point.b !== undefined || offsetB !== undefined
+      ? { b: (point.b ?? 0) - (offsetB ?? 0) }
+      : {}),
   };
 }
 
@@ -415,18 +430,19 @@ function applyG10(
     z: toMm(getWord(block, 'Z')?.value ?? 0, units),
   };
   const a = getWord(block, 'A')?.value;
+  const b = getWord(block, 'B')?.value;
 
   if (l === 20) {
     const code = `G54.1 P${p}`;
-    state.offsets[code] = { code, translation, a };
-    events.push({ kind: 'offset-set', code, translation, a, line: block.line });
+    state.offsets[code] = { code, translation, a, b };
+    events.push({ kind: 'offset-set', code, translation, a, b, line: block.line });
     return;
   }
 
   if (l === 2) {
     const code = `G5${3 + p}`;
-    state.offsets[code] = { code, translation, a };
-    events.push({ kind: 'offset-set', code, translation, a, line: block.line });
+    state.offsets[code] = { code, translation, a, b };
+    events.push({ kind: 'offset-set', code, translation, a, b, line: block.line });
     return;
   }
 
@@ -892,11 +908,14 @@ export function applyBlock(
   }
 
   if (codeSet.has('G28') || codeSet.has('G30')) {
-    const axes = ['X', 'Y', 'Z', 'A'].filter((letter) => getWord(block, letter));
+    const axes = ['X', 'Y', 'Z', 'A', 'B'].filter((letter) =>
+      getWord(block, letter),
+    );
     const homeAxes = axes.length > 0 ? axes : ['X', 'Y', 'Z', 'A'];
     const target = clonePose(next.machinePosition);
     for (const axis of homeAxes) {
       if (axis === 'A') target.a = 0;
+      else if (axis === 'B') target.b = 0;
       else target[axis.toLowerCase() as 'x' | 'y' | 'z'] = 0;
     }
     next.machinePosition = target;
@@ -920,6 +939,7 @@ export function applyBlock(
     const y = getWord(block, 'Y');
     const z = getWord(block, 'Z');
     const a = getWord(block, 'A');
+    const b = getWord(block, 'B');
     const u = getWord(block, 'U');
     const w = getWord(block, 'W');
 
@@ -945,6 +965,7 @@ export function applyBlock(
       if (!isLathe && y?.value !== undefined) target.y = toMm(y.value, units);
       if (z?.value !== undefined) target.z = toMm(z.value, units);
       if (!isLathe && a?.value !== undefined) target.a = a.value;
+      if (!isLathe && b?.value !== undefined) target.b = b.value;
     } else if (isLathe) {
       // X is diameter-programmed; store the radius internally. U is an
       // incremental diameter, W an incremental Z.
@@ -971,14 +992,20 @@ export function applyBlock(
         a,
         next.modal.distance,
       );
+      const bt = axisTargetDegrees(
+        next.position.b ?? 0,
+        b,
+        next.modal.distance,
+      );
       if (xt !== undefined) target.x = xt;
       if (yt !== undefined) target.y = yt;
       if (zt !== undefined) target.z = zt;
       if (at !== undefined) target.a = at;
+      if (bt !== undefined) target.b = bt;
     }
 
-    const hasAxisWord = Boolean(x || z || (isLathe ? u || w : y || a));
-    const firstAxisWord = x ?? z ?? (isLathe ? u ?? w : y ?? a);
+    const hasAxisWord = Boolean(x || z || (isLathe ? u || w : y || a || b));
+    const firstAxisWord = x ?? z ?? (isLathe ? u ?? w : y ?? a ?? b);
     const mode = motionCode ?? next.modal.motion;
 
     if (!motionCode && hasAxisWord && !next.modal.motionInitialized) {
@@ -1017,7 +1044,11 @@ export function applyBlock(
       }
     } else if (
       hasAxisWord &&
-      (mode === 'G81' || mode === 'G83' || mode === 'G73' || mode === 'G77')
+      (mode === 'G81' ||
+        mode === 'G83' ||
+        mode === 'G73' ||
+        mode === 'G77' ||
+        mode === 'G84')
     ) {
       const cycle = next.modal.cycle;
       if (cycle) {

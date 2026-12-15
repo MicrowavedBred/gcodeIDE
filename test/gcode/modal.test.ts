@@ -101,6 +101,21 @@ describe('modal state transitions', () => {
     }
   });
 
+  it('emits G84 tapping cycles as canned-cycle moves', () => {
+    const result = apply('G98 G84 X10 Y20 Z-5 R2 F100');
+    expect(result.diagnostics).toEqual([]);
+    const move = result.events.find(
+      (event) => event.kind === 'move' && event.move.kind === 'canned-cycle',
+    );
+    if (move?.kind === 'move' && move.move.kind === 'canned-cycle') {
+      expect(move.move.code).toBe('G84');
+      expect(move.move.z).toBe(-5);
+      expect(move.move.r).toBe(2);
+    } else {
+      throw new Error('expected a canned-cycle move');
+    }
+  });
+
   it('recognises custom M-codes', () => {
     const result = apply('M400');
     expect(result.events.some((event) => event.kind === 'custom-mcode')).toBe(true);

@@ -41,7 +41,7 @@ export const brotherSpeedioFlavor: Flavor = {
     },
     arcCentering: 'IJ',
     planeSelect: true,
-    cannedCycles: ['G73', 'G77', 'G81', 'G83'],
+    cannedCycles: ['G73', 'G77', 'G81', 'G83', 'G84'],
     subprograms: {
       enabled: true,
       call: 'M98',
@@ -70,6 +70,7 @@ export const brotherSpeedioFlavor: Flavor = {
       G80: 'motion',
       G81: 'motion',
       G83: 'motion',
+      G84: 'motion',
       G17: 'plane',
       G18: 'plane',
       G19: 'plane',

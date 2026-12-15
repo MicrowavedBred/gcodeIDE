@@ -40,7 +40,8 @@ function cycleDistances(move: CycleMove): { rapidMm: number; feedMm: number } {
   let feedMm = depth;
   let peckRetractMm = 0;
 
-  if (move.code === 'G77') {
+  if (move.code === 'G77' || move.code === 'G84') {
+    // G77 back-bores and G84 taps feed in one direction and back out the other.
     feedMm = depth * 2;
   } else if (
     (move.code === 'G83' || move.code === 'G73') &&

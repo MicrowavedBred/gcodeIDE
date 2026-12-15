@@ -163,7 +163,7 @@ Proposed impact (pending confirmation):
 - App shell, project file format, file I/O, snapshots/undo.
 - Monaco editor + G-code grammar + snippets.
 - Parser + modal-state engine driven by active flavor/variant.
-- Built-in flavors with variant catalogs (Brother, Haas, Fanuc, GRBL, LinuxCNC); `unspecified` variant with unbounded travels and vertical orientation.
+- Built-in flavors with variant catalogs (Brother, Haas, Fanuc, GRBL, LinuxCNC, Makino); `unspecified` variant with unbounded travels and vertical orientation (Makino horizontal).
 - User preferences: metric default and per-flavor default variant selection.
 - Clone/edit UI for custom profiles.
 - **M98/M99 subprogram parsing, depth-limited call stack, project-folder resolution.**
@@ -244,7 +244,7 @@ Proposed impact (pending confirmation):
 
 ## Next steps
 
-1. Replace synthetic negative fixtures with real-world program cases as those become available (blocked until new private programs are supplied; the existing corpus is already used for golden traces).
+1. Replace synthetic negative fixtures with real-world program cases as those become available. The Makino A40 program was supplied and is now a golden corpus trace; most catalog ids still rely on synthetic fixtures, so further real cases are welcome.
 2. Phase 3 slice 2: add the 2D lathe view so the Fanuc lathe flavor can be exposed in the UI selector, then Haas Lathe and lathe canned cycles.
 
 ### Implementation status
@@ -252,14 +252,15 @@ Proposed impact (pending confirmation):
 | Area | State |
 | --- | --- |
 | Lexer / parser | Done; zero lexical errors across the Brother corpus. |
-| Modal-state engine | Done for mill motion, units, offsets, transforms, cycles, macros, 4-axis positioning. |
+| Modal-state engine | Done for mill motion, units, offsets, transforms, cycles (incl. G84 tapping), macros, A/B-axis positioning. |
 | Macro evaluator | `IF/GOTO` with forward label search, `#3000` alarms, unknown-variable approximation. |
 | Rules engine | 14 rule implementations + modal-owned diagnostics, severity overrides per flavor/variant. |
 | Brother flavor | Built-in; S700XD2 variant + unbounded `unspecified` default. |
-| Corpus tests | Golden executed-block and move counts for all 10 Brother files, plus 10 synthetic negative fixtures asserting exact diagnostics for every catalog rule id. |
+| Corpus tests | Golden executed-block and move counts for all 10 Brother files and the Makino A40 `NavistarJ07.nc` program (390 blocks / 153 moves, exact remaining diagnostics), plus 10 synthetic negative fixtures asserting exact diagnostics for every catalog rule id. |
 | Subprogram execution | `M98`/`M99` call stack, repeat counts, depth limit, `ProgramSet` file resolution. |
 | Other flavors | Built-in Haas, Fanuc, GRBL, LinuxCNC + ten synthetic reference programs in `test/fixtures/programs/` with golden execution traces. Coverage includes arcs, cycles, offsets, cutter comp, macros, 4-axis positioning, and a GRBL negative path. |
 | Lathe core (slice 1) | Core-only Fanuc Lathe built-in flavor. Diameter `X`/`U` convert to internal millimetre radius, `W` is incremental Z, and `U`/`W` on mill flavors warn. `G96` surface speed computes an RPM clamped by `dialect.spindle.rpmRange[1]`; `G97` restores direct RPM. New `unsupported-lathe-axis` (modal) and `lathe-css-without-rpm-limit` (rules) ids are in the catalog with tests. The UI selector still shows mill flavors only; 2D lathe view, lathe cycles, rotational stock, turret rendering and Haas Lathe are deferred. |
+| Makino flavor | Built-in Makino Mill flavor (Fanuc-derived dialect, horizontal unspecified variant) driven by the private A40 corpus program. Vendor M-code registry (`M10`/`M11` rotary clamp, `M26` through-spindle coolant, `M135` rigid tap mode); `M19` is a standard code on all flavors. `B` positions are preserved in core state/moves (backplot transforms deferred), `G84` tapping cycles are recognised on Fanuc-derived mills, and the cutter-comp-rapid rule no longer flags same-block `G40` cancels. Deferred: macro assignment expressions (`#520=#520+3` still warns), missing `O1002` and first-facemill tool-length diagnostics remain as true positives for the standalone file. |
 | Tauri shell / UI | Tauri 2 shell with Monaco editor, diagnostics panel, and three.js backplot. Native file/folder open via dialog plugin + Rust read commands; browser fallback for `pnpm dev`. |
 | Project loading | Opening a program reads it into Monaco; opening a folder loads G-code files as the main program plus external subprograms for `M98`/`M99` resolution. |
 | Save / dirty state | Save, Save as, Ctrl/Cmd+S, unsaved marker, and an unsaved-changes guard on open. Native writes go through a bounded Rust command; browser dev falls back to a text download. |

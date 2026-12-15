@@ -48,6 +48,7 @@ describe('built-in flavor registry', () => {
       'fanuc-mill',
       'grbl',
       'linuxcnc-mill',
+      'makino-mill',
       'fanuc-lathe',
     ]);
     for (const flavor of builtinFlavors) {

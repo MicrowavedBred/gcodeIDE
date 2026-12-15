@@ -41,7 +41,7 @@ interface MachineState {
 }
 
 interface ModalState {
-  motion: MotionMode;        // G0/G1/G2/G3/G80/G81/G83/G73/G77...
+  motion: MotionMode;        // G0/G1/G2/G3/G80/G81/G83/G84/G73/G77...
   plane: 'XY' | 'ZX' | 'YZ';
   distance: 'absolute' | 'incremental';
   arcCenter: 'incremental' | 'absolute';
@@ -77,7 +77,7 @@ Every flavor supplies a code table assigning codes to groups and semantics. Do n
 
 | Group | Typical codes | Mill default | Notes |
 | --- | --- | --- | --- |
-| motion | `G0`,`G1`,`G2`,`G3`,`G80`,`G81`,`G83`,`G73`,`G77` | flavor-defined | Canned cycles share group 1 with motion. |
+| motion | `G0`,`G1`,`G2`,`G3`,`G80`,`G81`,`G83`,`G84`,`G73`,`G77` | flavor-defined | Canned cycles share group 1 with motion. `G84` is absent on GRBL. |
 | plane | `G17`,`G18`,`G19` | `G17` | |
 | distance | `G90`,`G91` | `G90` | `missing-absolute-mode` if never explicitly set. |
 | arc center | `G90.1`,`G91.1` | `G91.1` | Fanuc-style incremental centers. |
@@ -116,12 +116,12 @@ Order matters: data setting before coordinate selection; coordinate changes befo
 
 ## Word handling rules
 
-- **Axis words**: `X`, `Y`, `Z`, `A`. `U`/`V`/`W` reserved for lathe incremental axes.
+- **Axis words**: `X`, `Y`, `Z`, `A`, `B`. `U`/`V`/`W` reserved for lathe incremental axes. Rotary `A`/`B` positions are optional pose fields (`Pose.a`/`Pose.b`) set by axis words, `G10` offset components, and homing; they stay absent on programs that never use them. Lathe flavors ignore `A`/`B` words.
 - **Implicit motion**: axis words without a motion G-code use the current motion mode. If none has ever been set, use the flavor default and warn (`missing-motion-mode`).
 - **Units**: convert all linear values to millimetres immediately; convert displayed values at the UI boundary only.
 - **Feed**: normalize to mm/min internally; `G95` (units/rev) needs spindle rpm and is lathe-focused.
 - **Arcs**: require a plane, endpoint, and either `I/J/K` or `R`. Mixing `R` with `I/J/K` is a diagnostic. Full-circle arcs with only `R` are invalid.
-- **Canned cycles**: `G81`, `G83` (`Q`, `P`), `G73` (`Q`), `G77` (Brother tapping, `R`, `I`). In cycle mode, a block with only position words repeats the cycle. `G80` cancels.
+- **Canned cycles**: `G81`, `G83` (`Q`, `P`), `G73` (`Q`), `G77` (Brother tapping, `R`, `I`), `G84` (tapping; feeds to `Z` and reverses out to `R`, cycle-time feed distance doubled). In cycle mode, a block with only position words repeats the cycle. `G80` cancels.
 - **Dwell**: `G4 P` or `G4 X` depending on flavor; store seconds.
 - **Tool change**: `T` is requested tool; `M6` commits it. `G43 H` / `G43 L H` selects length compensation.
 - **Custom M-codes**: looked up in the flavor registry. Known codes emit semantic events with descriptions; unknown codes emit `unknown-custom-mcode`.
@@ -149,11 +149,11 @@ This order is a working assumption for v1. Verify it against the Brother manual 
 
 ## 4-axis positional semantics
 
-- `A` is an axis word, modal in position but not a modal group.
+- `A` and `B` are axis words, modal in position but not modal groups.
 - Absolute/incremental follows `G90`/`G91`.
-- Selecting a `G54.1 Pn` offset may also select the offset’s stored A angle.
-- Backplot rotates the part/toolpath about the variant’s rotary center.
-- Material removal remains 3-axis in v1; non-zero-A moves are drawn but not carved, and the verification report states this.
+- Selecting a `G54.1 Pn` offset may also select the offset’s stored A angle; `G10 L2` work-offset setting stores optional A/B components applied in work/machine conversion.
+- Backplot rotates the part/toolpath about the variant’s rotary center for A-axis work. B positions are preserved in core state and canonical moves; B backplot transforms are deferred.
+- Material removal remains 3-axis in v1; non-zero rotary moves are drawn but not carved, and the verification report states this.
 
 ## Subprograms and macros
 

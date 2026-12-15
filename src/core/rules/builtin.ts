@@ -201,7 +201,10 @@ const unsafeCutterCompRapid: RuleDefinition = {
     const diagnostics: Diagnostic[] = [];
 
     for (const blockState of evaluation.blockStates) {
-      if (blockState.before.modal.cutterComp.mode === 'off') continue;
+      // The modal engine applies G40/G41/G42 within the block before the
+      // move is emitted, so the post-block state describes the move. A rapid
+      // that cancels comp in the same block (`G0 G40 ...`) is safe.
+      if (blockState.after.modal.cutterComp.mode === 'off') continue;
       const rapid = moveEvents(blockState).find(
         (event) => event.move.kind === 'rapid',
       );

@@ -110,7 +110,7 @@ export interface RotaryAxis {
 
 export interface GeometrySettings {
   travels: Travels | null;
-  rotaryAxes?: { a?: RotaryAxis };
+  rotaryAxes?: { a?: RotaryAxis; b?: RotaryAxis };
   maxFeedRate?: number;
   rapidRate?: number;
   tableSize?: [number, number];

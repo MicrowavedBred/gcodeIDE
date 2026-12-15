@@ -46,7 +46,7 @@ export const linuxcncMillFlavor: Flavor = {
     },
     arcCentering: 'both',
     planeSelect: true,
-    cannedCycles: ['G73', 'G81', 'G83'],
+    cannedCycles: ['G73', 'G81', 'G83', 'G84'],
     subprograms: {
       enabled: true,
       call: 'M98',
@@ -73,7 +73,7 @@ export const linuxcncMillFlavor: Flavor = {
     supportsCannedCycles: true,
     supportsSubprograms: true,
     supportsMacros: false,
-    supportsRigidTapping: false,
+    supportsRigidTapping: true,
     maxAxes: 3,
   },
   rules: {},

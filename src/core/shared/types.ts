@@ -25,6 +25,7 @@ export interface Vec3 {
 
 export interface Pose extends Vec3 {
   a?: number;
+  b?: number;
 }
 
 /** Axis-aligned stock envelope in work coordinates. */

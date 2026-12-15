@@ -170,6 +170,22 @@ describe('compensation rules', () => {
     ).toContain('unsafe-cutter-comp-rapid');
   });
 
+  it('does not flag a rapid that cancels comp in the same block', () => {
+    expect(
+      rules(
+        ['G21 G90 G0 X0 Y0', 'G1 G41 X10 Y0 D1 F100', 'G0 G40 X20', 'M30'].join(
+          '\n',
+        ),
+      ),
+    ).not.toContain('unsafe-cutter-comp-rapid');
+  });
+
+  it('flags a rapid that activates comp in the same block', () => {
+    expect(
+      rules('G21 G90 G0 G41 X10 Y0 D1\nM30'),
+    ).toContain('unsafe-cutter-comp-rapid');
+  });
+
   it('flags tool change while cutter comp is active', () => {
     expect(
       rules(

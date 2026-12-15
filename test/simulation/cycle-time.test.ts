@@ -120,6 +120,29 @@ describe('estimateCycleTime', () => {
     expect(result.reasons).toEqual([]);
   });
 
+  it('feeds a G84 tap down and back out', () => {
+    const move: Move = {
+      kind: 'canned-cycle',
+      code: 'G84',
+      from: pose(0, 0, 25),
+      at: pose(10, 20, -5),
+      z: -5,
+      r: 2,
+      feed: 1000,
+      feedMode: 'G94',
+      line: 9,
+    };
+
+    const result = estimateCycleTime([move], 0, {
+      rapidRateMmPerMin: 6000,
+    });
+
+    // Same rapid path as G81 plus twice the 7 mm tap depth at feed.
+    expect(result.breakdown.cycle).toBeGreaterThan(1.29);
+    expect(result.breakdown.cycle).toBeLessThan(1.3);
+    expect(result.reasons).toEqual([]);
+  });
+
   it('adds peck retractions for peck cycles', () => {
     const move: Move = {
       kind: 'canned-cycle',

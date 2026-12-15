@@ -22,6 +22,7 @@ const grblCodeGroups = removeCodes(millCodeGroups(), [
   'G80',
   'G81',
   'G83',
+  'G84',
   'G54.1',
   'G68',
   'G69',

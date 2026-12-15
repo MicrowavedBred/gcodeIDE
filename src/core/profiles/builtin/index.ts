@@ -6,6 +6,7 @@ import { fanucMillFlavor, fanucProfile } from './fanuc';
 import { grblFlavor, grblProfile } from './grbl';
 import { haasMillFlavor, haasProfile } from './haas';
 import { linuxcncMillFlavor, linuxcncProfile } from './linuxcnc';
+import { makinoMillFlavor, makinoProfile } from './makino';
 
 export * from './brother';
 export * from './fanuc';
@@ -13,6 +14,7 @@ export * from './fanuc-lathe';
 export * from './grbl';
 export * from './haas';
 export * from './linuxcnc';
+export * from './makino';
 
 /** Built-in flavors in user-facing order. */
 export const builtinFlavors: Flavor[] = [
@@ -21,6 +23,7 @@ export const builtinFlavors: Flavor[] = [
   fanucMillFlavor,
   grblFlavor,
   linuxcncMillFlavor,
+  makinoMillFlavor,
   fanucLatheFlavor,
 ];
 
@@ -64,6 +67,8 @@ export function builtinProfile(
       return grblProfile(variantId, preferences);
     case linuxcncMillFlavor.id:
       return linuxcncProfile(variantId, preferences);
+    case makinoMillFlavor.id:
+      return makinoProfile(variantId, preferences);
     default:
       return undefined;
   }

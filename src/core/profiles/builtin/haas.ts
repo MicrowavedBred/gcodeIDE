@@ -30,7 +30,7 @@ export const haasMillFlavor: Flavor = {
     },
     arcCentering: 'both',
     planeSelect: true,
-    cannedCycles: ['G73', 'G81', 'G83'],
+    cannedCycles: ['G73', 'G81', 'G83', 'G84'],
     subprograms: {
       enabled: true,
       call: 'M98',
