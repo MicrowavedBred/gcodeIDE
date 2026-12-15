@@ -619,6 +619,72 @@ button {
   background: var(--stock);
 }
 
+.backplot-host--hidden {
+  display: none;
+}
+
+.lathe-view-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.lathe-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lathe-segment {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lathe-segment--rapid {
+  stroke: var(--rapid);
+  stroke-dasharray: 6 4;
+}
+
+.lathe-segment--linear {
+  stroke: var(--linear);
+}
+
+.lathe-segment--arc {
+  stroke: var(--arc);
+}
+
+.lathe-segment--canned-cycle {
+  stroke: var(--cycle);
+}
+
+.lathe-centerline {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 10 4 2 4;
+  opacity: 0.7;
+}
+
+.lathe-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.lathe-axis-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.lathe-axis-title {
+  font-size: 11px;
+}
+
+.lathe-empty {
+  fill: var(--muted);
+  font-size: 12px;
+}
+
 .backplot-overlay {
   position: absolute;
   inset: 36px 0 0;

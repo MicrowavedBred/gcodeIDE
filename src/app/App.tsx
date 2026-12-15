@@ -8,6 +8,7 @@ import {
   disposeAnalysisWorker,
 } from './analysis-worker-client';
 import { createBackplot, type BackplotHandle } from './backplot';
+import { LatheView } from './lathe-view';
 import {
   createGcodeEditor,
   revealDiagnostic,
@@ -140,6 +141,7 @@ export function App() {
     () => findProfile(allFlavors, flavorId, variantId, preferences),
     [allFlavors, flavorId, variantId, preferences],
   );
+  const isLathe = profile?.flavor.machineType === 'lathe';
   const fileName = currentFile?.name ?? 'program.nc';
   const subprograms = useMemo(
     () => (project ? buildSubprograms(project, currentFile?.path) : []),
@@ -147,7 +149,7 @@ export function App() {
   );
   const stockConfig = useMemo(
     () =>
-      stockEnabled
+      stockEnabled && !isLathe
         ? {
             bounds: {
               min: {
@@ -166,12 +168,12 @@ export function App() {
             cornerRadiusMm: cornerRadius,
           }
         : undefined,
-    [stockEnabled, stockX, stockY, stockThickness, stockTopZ, toolDiameter, toolTip, cornerRadius],
+    [stockEnabled, isLathe, stockX, stockY, stockThickness, stockTopZ, toolDiameter, toolTip, cornerRadius],
   );
   const [analysis, setAnalysis] = useState<ProgramAnalysis>(() =>
     analyzeProgram(text, fileName, profile!, subprograms, {
       stock: stockConfig,
-      safeZ: safeZ ?? undefined,
+      safeZ: isLathe ? undefined : (safeZ ?? undefined),
     }),
   );
 
@@ -179,14 +181,14 @@ export function App() {
     let cancelled = false;
     void analyzeProgramAsync(text, fileName, profile!, subprograms, {
       stock: stockConfig,
-      safeZ: safeZ ?? undefined,
+      safeZ: isLathe ? undefined : (safeZ ?? undefined),
     }).then((next) => {
       if (!cancelled) setAnalysis(next);
     });
     return () => {
       cancelled = true;
     };
-  }, [text, fileName, profile, subprograms, stockConfig, safeZ]);
+  }, [text, fileName, profile, subprograms, stockConfig, safeZ, isLathe]);
 
   useEffect(() => () => disposeAnalysisWorker(), []);
 
@@ -287,12 +289,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (backplotReady) backplotRef.current?.setToolpath(toolpath);
-  }, [toolpath, backplotReady]);
+    if (backplotReady && !isLathe) backplotRef.current?.setToolpath(toolpath);
+  }, [toolpath, backplotReady, isLathe]);
 
   useEffect(() => {
-    if (backplotReady) backplotRef.current?.setStock(simulation);
-  }, [simulation, backplotReady]);
+    if (backplotReady && !isLathe) backplotRef.current?.setStock(simulation);
+  }, [simulation, backplotReady, isLathe]);
 
   useEffect(() => {
     function warnOnUnload(event: BeforeUnloadEvent) {
@@ -646,14 +648,12 @@ export function App() {
               value={flavorId}
               onChange={(event) => handleFlavorChange(event.target.value)}
             >
-              {allFlavors
-                .filter((item) => item.machineType === 'mill')
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                    {item.source === 'user' ? ' (custom)' : ''}
-                  </option>
-                ))}
+              {allFlavors.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                  {item.source === 'user' ? ' (custom)' : ''}
+                </option>
+              ))}
             </select>
           </label>
 
@@ -711,6 +711,7 @@ export function App() {
           </p>
         </div>
 
+        {!isLathe && (
         <div className="stock-controls">
           <label className="toggle-control">
             <input
@@ -823,6 +824,7 @@ export function App() {
             />
           </label>
         </div>
+        )}
       </header>
 
       <main className="workbench">
@@ -887,7 +889,7 @@ export function App() {
 
         <section className="pane backplot-pane" aria-labelledby="backplot-heading">
           <div className="pane-header">
-            <h2 id="backplot-heading">Backplot</h2>
+            <h2 id="backplot-heading">{isLathe ? 'Lathe profile' : 'Backplot'}</h2>
             <div className="backplot-legend" aria-label="Toolpath legend">
               <span>
                 <i className="legend-swatch legend-swatch--rapid" aria-hidden="true" />
@@ -905,7 +907,7 @@ export function App() {
                 <i className="legend-swatch legend-swatch--cycle" aria-hidden="true" />
                 Cycle {toolpath.counts.cycle}
               </span>
-              {simulation && (
+              {simulation && !isLathe && (
                 <span>
                   <i className="legend-swatch legend-swatch--stock" aria-hidden="true" />
                   Stock
@@ -913,13 +915,19 @@ export function App() {
               )}
             </div>
           </div>
-          <div className="backplot-host" ref={backplotHostRef} />
-          {backplotError && (
+          <div
+            className={`backplot-host${isLathe ? ' backplot-host--hidden' : ''}`}
+            ref={backplotHostRef}
+          />
+          {isLathe && profile && (
+            <LatheView toolpath={toolpath} units={profile.units} />
+          )}
+          {!isLathe && backplotError && (
             <div className="backplot-overlay" role="alert">
               Backplot unavailable: {backplotError}
             </div>
           )}
-          {!backplotError && toolpath.moves.length === 0 && (
+          {!isLathe && !backplotError && toolpath.moves.length === 0 && (
             <div className="backplot-overlay" role="status">
               No toolpath moves in this program.
             </div>

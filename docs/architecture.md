@@ -17,7 +17,8 @@
 - **Brother, Haas, and Fanuc** are equal-priority built-in flavors; GRBL and LinuxCNC are built-in but secondary.
 - **4-axis**: parse A/B-axis moves and show positional backplot in v1. No rotary material removal.
 - **Macros**: constrained evaluator — `IF/GOTO`, `#3000` alarms, configurable system variables. Unknown variables warn; no loops or I/O.
-- **Lathe slice 1**: core-only Fanuc Lathe flavor. Diameter `X`/`U` and incremental `W` are converted to internal millimetre radius/Z in `core/gcode/modal`; `G96`/`G97` CSS computes an RPM clamped by `dialect.spindle.rpmRange[1]`. Haas Lathe, lathe cycles, rotational stock and the turret view are deferred; the UI flavor selector filters to `machineType === 'mill'` until the lathe view exists.
+- **Lathe slice 1**: core-only Fanuc Lathe flavor. Diameter `X`/`U` and incremental `W` are converted to internal millimetre radius/Z in `core/gcode/modal`; `G96`/`G97` CSS computes an RPM clamped by `dialect.spindle.rpmRange[1]`. Haas Lathe, lathe cycles, rotational stock and the turret view are deferred.
+- **Lathe slice 2**: selecting a lathe profile replaces the three.js backplot with an SVG 2D profile (`src/app/lathe-view.tsx`): Z horizontal, X vertical as diameter (2× internal radius, converted at the UI boundary), centreline at radius 0, canonical moves sampled by the existing interpreter geometry. Stock controls and simulation are disabled for lathe profiles; the mill canvas stays mounted but hidden so switching back is seamless.
 - **Makino Mill** is a built-in flavor cloned data-wise from the Fanuc mill dialect, driven by the real Makino A40 corpus program: horizontal orientation, `B` rotary-axis positions preserved in `Pose`, `G84` tapping cycles, and a vendor M-code registry (`M10`/`M11` rotary clamp, `M26` through-spindle coolant, `M135` rigid tap mode).
 
 ## Repository shape: single app, strict core boundary
