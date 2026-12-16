@@ -98,6 +98,17 @@ describe('lexLine', () => {
     expect(words('G1 X-10 Y20')).toEqual(['G1', 'X-10', 'Y20']);
   });
 
+  it('skips commas in Haas chamfer suffixes without diagnostics', () => {
+    const line = lexLine('G1 X7.925 Z-27.2 ,C0.5000', 'test.nc', 1);
+    expect(line.diagnostics).toEqual([]);
+    expect(words('G1 X7.925 Z-27.2 ,C0.5000')).toEqual([
+      'G1',
+      'X7.925',
+      'Z-27.2',
+      'C0.5000',
+    ]);
+  });
+
   it('tokenises percent markers', () => {
     expect(lexLine('%', 'test.nc', 1).tokens[0].type).toBe('percent');
   });

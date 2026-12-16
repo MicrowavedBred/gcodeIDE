@@ -89,7 +89,7 @@ export function estimateCycleTime(
       }
       if (rapidRate !== null) breakdown.cycle += (rapidMm / rapidRate) * 60;
       const cycleFeedMode = move.feedMode ?? 'G94';
-      if (feedMm > 0 && cycleFeedMode !== 'G94') {
+      if (feedMm > 0 && cycleFeedMode !== 'G94' && cycleFeedMode !== 'G98') {
         reasons.add(
           `Cycle time is unavailable for ${cycleFeedMode} feed on line ${move.line}.`,
         );
@@ -114,7 +114,7 @@ export function estimateCycleTime(
     }
 
     const feedMode = move.feedMode ?? 'G94';
-    if (feedMode !== 'G94') {
+    if (feedMode !== 'G94' && feedMode !== 'G98') {
       reasons.add(
         `Cycle time is unavailable for ${feedMode} feed on line ${move.line}.`,
       );

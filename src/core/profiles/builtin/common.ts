@@ -83,11 +83,15 @@ export function latheCodeGroups(): Record<string, ModalGroup> {
     G75: 'motion',
     G76: 'motion',
     G80: 'motion',
+    G81: 'motion',
+    G84: 'motion',
     G18: 'plane',
     G90: 'distance',
     G91: 'distance',
     G94: 'feedMode',
     G95: 'feedMode',
+    G98: 'feedMode',
+    G99: 'feedMode',
     G20: 'units',
     G21: 'units',
     G40: 'cutterComp',
@@ -102,9 +106,11 @@ export function latheCodeGroups(): Record<string, ModalGroup> {
     G96: 'spindleMode',
     G97: 'spindleMode',
     G4: 'none',
+    G10: 'none',
     G28: 'none',
     G30: 'none',
     G50: 'none',
+    G53: 'none',
   };
 }
 

@@ -30,7 +30,7 @@ export const fanucLatheFlavor: Flavor = {
     },
     arcCentering: 'IJ',
     planeSelect: false,
-    cannedCycles: ['G70', 'G71', 'G72', 'G73', 'G74', 'G75', 'G76'],
+    cannedCycles: ['G70', 'G71', 'G72', 'G73', 'G74', 'G75', 'G76', 'G81', 'G84'],
     subprograms: {
       enabled: true,
       call: 'M98',

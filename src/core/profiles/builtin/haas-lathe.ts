@@ -36,7 +36,7 @@ export const haasLatheFlavor: Flavor = {
     },
     arcCentering: 'IJ',
     planeSelect: false,
-    cannedCycles: ['G70', 'G71', 'G72', 'G73', 'G74', 'G75', 'G76'],
+    cannedCycles: ['G70', 'G71', 'G72', 'G73', 'G74', 'G75', 'G76', 'G81', 'G84'],
     subprograms: {
       enabled: true,
       call: 'M98',
@@ -55,7 +55,13 @@ export const haasLatheFlavor: Flavor = {
     feedMode: 'G94',
     programEnd: 'M30',
     home: { code: 'G28', requiresIntermediate: false },
-    codeGroups: latheCodeGroups(),
+    codeGroups: {
+      ...latheCodeGroups(),
+      // Haas lathe no-ops in safety lines: look-ahead stop and comp on/off.
+      G103: 'none',
+      G14: 'none',
+      G15: 'none',
+    },
   },
   capabilities: {
     supportsCutterComp: true,

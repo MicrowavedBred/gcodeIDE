@@ -46,7 +46,7 @@ interface ModalState {
   distance: 'absolute' | 'incremental';
   arcCenter: 'incremental' | 'absolute';
   units: 'mm' | 'inch';
-  feedMode: 'G93' | 'G94' | 'G95';
+  feedMode: 'G93' | 'G94' | 'G95' | 'G98' | 'G99'; // G98/G99 lathe-only
   cutterComp: { mode: 'off' | 'left' | 'right'; register: number | null };
   toolLength: { mode: 'off' | 'positive' | 'negative'; register: number | null };
   workOffsetCode: string;    // 'G54' | 'G54.1 P4' | ...
@@ -81,7 +81,7 @@ Every flavor supplies a code table assigning codes to groups and semantics. Do n
 | plane | `G17`,`G18`,`G19` | `G17` | |
 | distance | `G90`,`G91` | `G90` | `missing-absolute-mode` if never explicitly set. |
 | arc center | `G90.1`,`G91.1` | `G91.1` | Fanuc-style incremental centers. |
-| feed mode | `G93`,`G94`,`G95` | `G94` | |
+| feed mode | `G93`,`G94`,`G95` (+ lathe `G98`,`G99`) | `G94` | Mill `G98`/`G99` select cycle return plane instead. |
 | units | `G20`,`G21` | resolved user/flavor units | Metric default. |
 | cutter comp | `G40`,`G41`,`G42` | `G40` | |
 | tool length | `G43`,`G44`,`G49` | `G49` | `G43 L.. H..` is Brother-specific. |
@@ -119,10 +119,10 @@ Order matters: data setting before coordinate selection; coordinate changes befo
 - **Axis words**: `X`, `Y`, `Z`, `A`, `B`. `U`/`V`/`W` reserved for lathe incremental axes. Rotary `A`/`B` positions are optional pose fields (`Pose.a`/`Pose.b`) set by axis words, `G10` offset components, and homing; they stay absent on programs that never use them. Lathe flavors ignore `A`/`B` words.
 - **Implicit motion**: axis words without a motion G-code use the current motion mode. If none has ever been set, use the flavor default and warn (`missing-motion-mode`).
 - **Units**: convert all linear values to millimetres immediately; convert displayed values at the UI boundary only.
-- **Feed**: normalize to mm/min internally; `G95` (units/rev) needs spindle rpm and is lathe-focused.
+- **Feed**: normalize to mm/min internally; `G95` (units/rev) needs spindle rpm and is lathe-focused. Lathe `G98` is feed-per-minute (converted like `G94`, and cycle-time treats it as per-minute); lathe `G99` is feed-per-rev (stored raw, cycle-time unavailable with reason).
 - **Arcs**: require a plane, endpoint, and either `I/J/K` or `R`. Mixing `R` with `I/J/K` is a diagnostic. Full-circle arcs with only `R` are invalid.
 - **Canned cycles**: `G81`, `G83` (`Q`, `P`), `G73` (`Q`), `G77` (Brother tapping, `R`, `I`), `G84` (tapping; feeds to `Z` and reverses out to `R`, cycle-time feed distance doubled). In cycle mode, a block with only position words repeats the cycle. `G80` cancels.
-- **Lathe cycles**: `G70`–`G76` on lathe flavors. Cycle-defining blocks store parameters (`U/W/D/R/I/K/A/P/Q`, merged across blocks; Fanuc two-line and Haas one-line forms accepted) in `ModalState.latheCycle` and apply no axis motion — their `U/W` words are parameters, not axes. `P…Q` profile blocks then execute once as ordinary moves. `G74`/`G75`/`G76` endpoint blocks emit one `lathe-cycle` move to the programmed endpoint. Roughing/thread pass generation is deferred; on lathe flavors `G73` means pattern-repeating, not the mill peck cycle.
+- **Lathe cycles**: `G70`–`G76` on lathe flavors. Cycle-defining blocks store parameters (`U/W/D/R/I/K/A/P/Q`, merged across blocks; Fanuc two-line and Haas one-line forms accepted) in `ModalState.latheCycle` and apply no axis motion — their `U/W` words are parameters, not axes. `P…Q` profile blocks then execute once as ordinary moves. `G74`/`G75`/`G76` endpoint blocks emit one `lathe-cycle` move to the programmed endpoint. Roughing/thread pass generation is deferred; on lathe flavors `G73` means pattern-repeating, not the mill peck cycle. Lathe `G81/G84` drilling/tapping reuse the mill canned-cycle path with the endpoint on the centreline. `G50 Sxxxx` on lathe sets the CSS RPM clamp (`spindle.maxRpm`) rather than commanding a speed; bare `G50` restores the flavor ceiling. Haas Lathe `M97 Pnnnn` calls a local `Nnnnn` subprogram (label jump with `M99` return), unlike mill `M98` program calls.
 - **Dwell**: `G4 P` or `G4 X` depending on flavor; store seconds.
 - **Tool change**: `T` is requested tool; `M6` commits it. `G43 H` / `G43 L H` selects length compensation.
 - **Custom M-codes**: looked up in the flavor registry. Known codes emit semantic events with descriptions; unknown codes emit `unknown-custom-mcode`.

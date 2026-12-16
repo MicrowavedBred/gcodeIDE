@@ -240,6 +240,13 @@ export function lexLine(
       continue;
     }
 
+    // Commas separate Haas chamfer suffixes (`,C0.5`, `,R2.0`); the words
+    // after them are ignored by the modal engine, so skip commas silently.
+    if (c === ',') {
+      i += 1;
+      continue;
+    }
+
     diagnostics.push({
       ruleId: 'invalid-character',
       severity: 'error',

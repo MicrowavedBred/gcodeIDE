@@ -29,7 +29,7 @@ export type MotionMode =
 
 export type Plane = 'XY' | 'ZX' | 'YZ';
 export type DistanceMode = 'absolute' | 'incremental';
-export type FeedMode = 'G93' | 'G94' | 'G95';
+export type FeedMode = 'G93' | 'G94' | 'G95' | 'G98' | 'G99';
 export type SpindleMode = 'rpm' | 'css';
 export type CoolantState = 'off' | 'mist' | 'flood';
 export type CycleCode = 'G73' | 'G77' | 'G81' | 'G83' | 'G84';
@@ -611,6 +611,10 @@ function applyMCode(
     case 'M98':
     case 'M99':
       return;
+    case 'M97':
+      // Haas lathe local subprogram call; execution is in evaluateProgram.
+      if (profile.flavor.id === 'haas-lathe') return;
+      break;
     default:
       break;
   }
@@ -833,6 +837,10 @@ export function applyBlock(
   if (codeSet.has('G93')) next.modal.feedMode = 'G93';
   if (codeSet.has('G94')) next.modal.feedMode = 'G94';
   if (codeSet.has('G95')) next.modal.feedMode = 'G95';
+  // Lathe feed modes: G98 = feed per minute, G99 = feed per revolution.
+  // (On mills G98/G99 select the canned-cycle return plane instead.)
+  if (isLathe && codeSet.has('G98')) next.modal.feedMode = 'G98';
+  if (isLathe && codeSet.has('G99')) next.modal.feedMode = 'G99';
 
   if (codeSet.has('G40')) next.modal.cutterComp = { mode: 'off', register: null };
   if (codeSet.has('G41')) {
@@ -866,8 +874,8 @@ export function applyBlock(
     };
   }
 
-  if (codeSet.has('G98')) next.modal.cycleReturn = 'initial';
-  if (codeSet.has('G99')) next.modal.cycleReturn = 'r';
+  if (!isLathe && codeSet.has('G98')) next.modal.cycleReturn = 'initial';
+  if (!isLathe && codeSet.has('G99')) next.modal.cycleReturn = 'r';
 
   if (codeSet.has('G96')) next.modal.spindleMode = 'css';
   if (codeSet.has('G97')) {
@@ -898,7 +906,14 @@ export function applyBlock(
     }
   }
 
-  if (codeSet.has('G50')) next.modal.scaling = null;
+  if (codeSet.has('G50')) {
+    next.modal.scaling = null;
+    // On lathe flavors bare G50 restores the flavor CSS ceiling (G50 S…)
+    // sets it below instead of commanding an RPM.
+    if (isLathe && getWord(block, 'S')?.value === undefined) {
+      next.spindle.maxRpm = profile.flavor.dialect.spindle.rpmRange[1];
+    }
+  }
   if (codeSet.has('G51')) {
     const x = getWord(block, 'X');
     const y = getWord(block, 'Y');
@@ -937,7 +952,10 @@ export function applyBlock(
 
   const sWord = getWord(block, 'S');
   if (sWord?.value !== undefined) {
-    if (next.modal.spindleMode === 'css') {
+    if (isLathe && codeSet.has('G50')) {
+      // Lathe G50 Snnnn is the maximum-RPM clamp for G96 CSS, not a speed.
+      next.spindle.maxRpm = sWord.value;
+    } else if (next.modal.spindleMode === 'css') {
       next.spindle.css = sWord.value;
       if (profile.flavor.dialect.spindle.cssSupported) {
         next.spindle.rpm = cssRpm(
@@ -955,7 +973,7 @@ export function applyBlock(
   const fWord = getWord(block, 'F');
   if (fWord?.value !== undefined) {
     next.feed =
-      next.modal.feedMode === 'G94'
+      next.modal.feedMode === 'G94' || next.modal.feedMode === 'G98'
         ? toMm(fWord.value, units)
         : fWord.value;
   }
@@ -1861,6 +1879,58 @@ export function evaluateProgram(
             program: subprogram.program,
             pc: subprogram.startIndex,
             startIndex: subprogram.startIndex,
+            returnPc: frame.pc + 1,
+            number,
+            repeatsLeft: Math.max(1, getWord(block, 'L')?.value ?? 1),
+          });
+          continue;
+        }
+      }
+    } else if (profile.flavor.id === 'haas-lathe' && codes.includes('M97')) {
+      const number = getWord(block, 'P')?.value;
+      const span =
+        getWord(block, 'P')?.span ??
+        ({ file: block.file, line: block.line, column: 1 } as SourceSpan);
+      if (number === undefined) {
+        diagnostics.push(
+          diagnostic(
+            'missing-subprogram',
+            'error',
+            'M97 requires a P word with the local subprogram number.',
+            span,
+          ),
+        );
+      } else {
+        const target = resolveLabel(labels, number, frame.pc);
+        if (target === undefined) {
+          diagnostics.push(
+            diagnostic(
+              'missing-subprogram',
+              'error',
+              `Local subprogram N${number} was not found in this program.`,
+              span,
+            ),
+          );
+        } else if (frames.length >= maxDepth) {
+          diagnostics.push(
+            diagnostic(
+              'subprogram-depth-exceeded',
+              'error',
+              `Subprogram nesting exceeds the flavor limit of ${maxDepth}.`,
+              span,
+            ),
+          );
+        } else {
+          events.push({
+            kind: 'subprogram-call',
+            number,
+            file: frame.program.file,
+            line: block.line,
+          });
+          frames.push({
+            program: frame.program,
+            pc: target,
+            startIndex: target,
             returnPc: frame.pc + 1,
             number,
             repeatsLeft: Math.max(1, getWord(block, 'L')?.value ?? 1),

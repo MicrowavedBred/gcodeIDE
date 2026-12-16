@@ -105,6 +105,20 @@ describe('constant surface speed', () => {
     expect(css.state.spindle.rpm).toBe(4000);
   });
 
+  it('honours a G50 S clamp below the flavor ceiling', () => {
+    const clamped = apply('G50 S2200');
+    expect(clamped.state.spindle.maxRpm).toBe(2200);
+    expect(clamped.state.spindle.rpm).toBeNull();
+
+    // Without G50, S560 at Ø50 would compute ~3565 rpm (flavor max 4000).
+    const positioned = apply('G21 G90 G0 X50', latheProfile, clamped.state);
+    const css = apply('G96 S560', latheProfile, positioned.state);
+    expect(css.state.spindle.rpm).toBe(2200);
+
+    const restored = apply('G50', latheProfile, css.state);
+    expect(restored.state.spindle.maxRpm).toBe(4000);
+  });
+
   it('clamps to maxRpm at zero diameter instead of dividing by zero', () => {
     const css = apply('G21 G90 G96 S100');
     expect(css.state.spindle.rpm).toBe(4000);
@@ -151,6 +165,28 @@ describe('lathe evaluation pipeline', () => {
     const last = evaluation.blockStates[evaluation.blockStates.length - 1];
     expect(last?.after.position.x).toBe(30);
     expect(last?.after.position.z).toBe(-20);
+  });
+});
+
+describe('lathe rule exemptions', () => {
+  function ruleIds(text: string) {
+    const program = parseProgram(text, 'lathe.nc');
+    const evaluation = evaluateProgram(program, latheProfile);
+    return runRules({ profile: latheProfile, program, evaluation }).map(
+      (diagnostic) => diagnostic.ruleId,
+    );
+  }
+
+  it('does not require G90/G91 on lathe programs', () => {
+    expect(ruleIds('G21 G0 X50\nM30')).not.toContain(
+      'missing-absolute-mode',
+    );
+  });
+
+  it('allows cutter-comp activation on a rapid lathe profile start', () => {
+    expect(
+      ruleIds('G21 G90 G0 X100 Z0\nG0 G42 X50\nG1 Z-10 F0.1\nM30'),
+    ).not.toContain('unsafe-cutter-comp-rapid');
   });
 });
 
@@ -283,6 +319,65 @@ describe('lathe canned cycle recognition', () => {
     expect(cycle.state.modal.latheCycle?.code).toBe('G71');
     expect(cycle.state.modal.latheCycle?.d).toBeCloseTo(2.54);
     expect(cycle.state.position).toEqual(result.state.position);
+  });
+
+  it('stores G99 feed-rev verbatim and G98 feed-per-minute in millimetres', () => {
+    const perRev = apply('G21 G90 G99 G1 X50 Z0 F0.2');
+    expect(perRev.diagnostics).toEqual([]);
+    expect(perRev.state.modal.feedMode).toBe('G99');
+    expect(perRev.state.feed).toBe(0.2);
+
+    const perMin = apply('G20 G90 G98 G1 X2 Z0 F1');
+    expect(perMin.diagnostics).toEqual([]);
+    expect(perMin.state.modal.feedMode).toBe('G98');
+    expect(perMin.state.feed).toBeCloseTo(25.4);
+  });
+
+  it('keeps mill G98 as the cycle return-plane code', () => {
+    const result = apply('G98 G81 X0 Y0 Z-5 R2 F100', millProfile);
+    expect(result.state.modal.cycleReturn).toBe('initial');
+    expect(result.state.modal.feedMode).toBe('G94');
+  });
+
+  it('executes M97 local subprogram calls on Haas Lathe', () => {
+    const profile = haasLatheProfile();
+    const program = parseProgram(
+      [
+        'G90 G0 X100 Z10',
+        'M97 P9999',
+        'G0 X50',
+        'M30',
+        'N9999',
+        'G0 Z20',
+        'M99',
+      ].join('\n'),
+      'lathe.nc',
+    );
+    const evaluation = evaluateProgram(program, profile);
+    expect(
+      runRules({ profile, program, evaluation }),
+    ).toEqual([]);
+    expect(evaluation.blockStates.map((state) => state.block.line)).toEqual([
+      1, 2, 5, 6, 7, 3, 4,
+    ]);
+    expect(evaluation.blockStates.at(-1)?.after.position.x).toBe(25);
+    expect(evaluation.blockStates.at(-1)?.after.position.z).toBe(20);
+  });
+
+  it('errors on a missing M97 local subprogram label', () => {
+    const program = parseProgram('G90\nM97 P999\nM30', 'lathe.nc');
+    const evaluation = evaluateProgram(program, haasLatheProfile());
+    expect(
+      evaluation.diagnostics.map((diagnostic) => diagnostic.ruleId),
+    ).toContain('missing-subprogram');
+  });
+
+  it('keeps M97 unsupported on Fanuc Lathe', () => {
+    const program = parseProgram('G90\nM97 P9999\nM30', 'lathe.nc');
+    const evaluation = evaluateProgram(program, latheProfile);
+    expect(
+      evaluation.diagnostics.map((diagnostic) => diagnostic.ruleId),
+    ).toEqual(['unknown-custom-mcode']);
   });
 
   it('resolves the Haas Lathe flavor as a lathe profile', () => {

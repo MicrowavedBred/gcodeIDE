@@ -143,6 +143,22 @@ describe('estimateCycleTime', () => {
     expect(result.reasons).toEqual([]);
   });
 
+  it('treats G98 lathe feed-per-minute like G94', () => {
+    const move: Move = {
+      kind: 'linear',
+      from: pose(0, 0, 0),
+      to: pose(100, 0, 0),
+      feed: 1000,
+      feedMode: 'G98',
+      line: 1,
+    };
+    const result = estimateCycleTime([move], 0, {
+      rapidRateMmPerMin: null,
+    });
+    expect(result.seconds).toBeCloseTo(6);
+    expect(result.reasons).toEqual([]);
+  });
+
   it('adds peck retractions for peck cycles', () => {
     const move: Move = {
       kind: 'canned-cycle',

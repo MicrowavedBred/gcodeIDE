@@ -197,13 +197,19 @@ const unsafeCutterCompRapid: RuleDefinition = {
   id: 'unsafe-cutter-comp-rapid',
   description: 'Rapid motion while cutter compensation is active.',
   defaultSeverity: 'error',
-  check({ evaluation }) {
+  check({ evaluation, profile }) {
     const diagnostics: Diagnostic[] = [];
+    const isLathe = profile.flavor.machineType === 'lathe';
 
     for (const blockState of evaluation.blockStates) {
       // The modal engine applies G40/G41/G42 within the block before the
       // move is emitted, so the post-block state describes the move. A rapid
-      // that cancels comp in the same block (`G0 G40 ...`) is safe.
+      // that cancels comp in the same block (`G0 G40 ...`) is safe. On lathe
+      // profiles the comp-activation rapid (`G42` onto the profile start) is
+      // idiomatic, so activation blocks are exempt there.
+      if (isLathe && blockState.before.modal.cutterComp.mode === 'off') {
+        continue;
+      }
       if (blockState.after.modal.cutterComp.mode === 'off') continue;
       const rapid = moveEvents(blockState).find(
         (event) => event.move.kind === 'rapid',
@@ -321,7 +327,10 @@ const missingAbsoluteMode: RuleDefinition = {
   id: 'missing-absolute-mode',
   description: 'Program never establishes G90 or G91.',
   defaultSeverity: 'warning',
-  check({ program, evaluation }) {
+  check({ program, evaluation, profile }) {
+    // Lathe programming is absolute by convention and rarely selects
+    // G90/G91 explicitly (U/W provide incremental input).
+    if (profile.flavor.machineType === 'lathe') return [];
     const established = evaluation.blockStates.some((blockState) =>
       blockCodes(blockState.block).some(
         (code) => code === 'G90' || code === 'G91',
